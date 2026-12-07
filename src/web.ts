@@ -15,6 +15,7 @@ import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import type { Hono, Context } from "hono";
 import { safeEqual } from "./auth.js";
+import type { CfAccessVerifier } from "./cf-access.js";
 import { makeDeepLink } from "./deeplink.js";
 import { validateNotePath } from "./note-path.js";
 import type { SearchIndex } from "./search.js";
@@ -30,8 +31,17 @@ export interface WebOptions {
     vault: VaultBackend;
     searchIndex: SearchIndex;
     vaultName: string;
-    password: string;
+    /** Password login (MCP_AUTH_TOKEN / WEB_PASSWORD). Ignored when cfAccess is set. */
+    password?: string;
+    /** Cloudflare Access: trust only requests carrying a valid Access JWT. */
+    cfAccess?: CfAccessVerifier;
     baseUrl: string;
+    /**
+     * Dedicated hostname for the web UI (WEB_HOSTNAME, e.g. "notes.example.com").
+     * Requests for that host only reach /web; "/" redirects there and the MCP
+     * and OAuth endpoints answer 404, so the UI host cannot be used to reach MCP.
+     */
+    webHostname?: string;
     readOnly: boolean;
     writeFolders: string[] | null;
     syncBeforeSearch?: SyncBeforeSearch;
@@ -141,7 +151,9 @@ ${error ? `<p class="login-error">${escapeHtml(error)}</p>` : ""}
 // --- Mounting ---
 
 export function mountWebUI(app: Hono, opts: WebOptions): void {
-    const { vault, searchIndex, vaultName, password, readOnly, writeFolders } = opts;
+    const { vault, searchIndex, vaultName, readOnly, writeFolders, cfAccess } = opts;
+    const password = opts.password ?? "";
+    if (!cfAccess && !password) throw new Error("mountWebUI needs a password or a Cloudflare Access verifier");
     const now = opts.now ?? Date.now;
     const secure = opts.baseUrl.startsWith("https://");
     const expectedOrigin = (() => {
@@ -157,7 +169,13 @@ export function mountWebUI(app: Hono, opts: WebOptions): void {
     let lockouts = 0;
     let lockedUntil = 0;
 
-    const isAuthed = (c: Context) => verifySession(password, readCookie(c.req.header("cookie"), SESSION_COOKIE), now());
+    const isAuthed = async (c: Context): Promise<boolean> => {
+        if (cfAccess) {
+            const token = c.req.header("cf-access-jwt-assertion") ?? readCookie(c.req.header("cookie"), "CF_Authorization");
+            return (await cfAccess.verify(token)) !== null;
+        }
+        return verifySession(password, readCookie(c.req.header("cookie"), SESSION_COOKIE), now());
+    };
 
     const canWrite = (path: string) => !readOnly && isPathWritable(path, writeFolders);
 
@@ -175,16 +193,32 @@ export function mountWebUI(app: Hono, opts: WebOptions): void {
         }
     };
 
+    if (opts.webHostname) {
+        const webHost = opts.webHostname.toLowerCase();
+        app.use("*", async (c, next) => {
+            const host = (c.req.header("host") ?? "").toLowerCase().replace(/:\d+$/, "");
+            if (host !== webHost) return next();
+            const path = c.req.path;
+            if (path === "/web" || path.startsWith("/web/")) return next();
+            if (path === "/" || path === "/index.html") return c.redirect("/web/", 302);
+            return c.text("Not found", 404);
+        });
+    }
+
     app.get("/web", (c) => c.redirect("/web/"));
 
     app.get("/web/", async (c) => {
         securityHeaders(c);
         c.header("Cache-Control", "no-store");
-        if (!isAuthed(c)) return c.html(loginPage(vaultName));
+        if (!(await isAuthed(c))) {
+            if (cfAccess) return c.text("Forbidden: Cloudflare Access identity required.", 403);
+            return c.html(loginPage(vaultName));
+        }
         return c.html(await loadText(join(webDir, "index.html")));
     });
 
     app.post("/web/login", async (c) => {
+        if (cfAccess) return c.redirect("/web/", 303);
         securityHeaders(c);
         c.header("Cache-Control", "no-store");
         if (now() < lockedUntil) {
@@ -223,6 +257,7 @@ export function mountWebUI(app: Hono, opts: WebOptions): void {
     });
 
     app.post("/web/logout", (c) => {
+        if (cfAccess) return c.redirect("/cdn-cgi/access/logout", 303);
         c.header("Set-Cookie", `${SESSION_COOKIE}=; Path=/web; HttpOnly; SameSite=Strict; Max-Age=0${secure ? "; Secure" : ""}`);
         return c.redirect("/web/", 303);
     });
@@ -245,7 +280,7 @@ export function mountWebUI(app: Hono, opts: WebOptions): void {
     app.use("/web/api/*", async (c, next) => {
         c.header("Cache-Control", "no-store");
         c.header("X-Content-Type-Options", "nosniff");
-        if (!isAuthed(c)) return c.json({ error: "unauthorized" }, 401);
+        if (!(await isAuthed(c))) return c.json({ error: "unauthorized" }, 401);
         if (c.req.method !== "GET" && c.req.method !== "HEAD" && !sameOrigin(c)) {
             return c.json({ error: "cross-origin request rejected" }, 403);
         }
@@ -380,5 +415,6 @@ export function mountWebUI(app: Hono, opts: WebOptions): void {
 
     app.get("/web/api/tags", (c) => c.json({ tags: searchIndex.listAllTags() }));
 
+    console.log(`Web UI auth: ${cfAccess ? `Cloudflare Access (${cfAccess.issuer})` : "password"}.`);
     console.log(`Web UI enabled at ${opts.baseUrl.replace(/\/$/, "")}/web/`);
 }

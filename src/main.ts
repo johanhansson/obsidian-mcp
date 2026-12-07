@@ -13,6 +13,7 @@ import { registerTools } from "./tools.js";
 import { parseWriteFolders } from "./write-scope.js";
 import { redactCredentials, describeError, describeLogMessage } from "./redact.js";
 import { mountWebUI } from "./web.js";
+import { parseCfAccessConfig, createCfAccessVerifier } from "./cf-access.js";
 
 // Suppress livesync-commonlib logs that expose vault file paths in production.
 // Set LOG_LEVEL=debug to see all library logs during development.
@@ -43,6 +44,7 @@ const BASE_URL = process.env.BASE_URL ?? `http://localhost:${PORT}`;
 const AUTH_TOKEN = process.env.MCP_AUTH_TOKEN;
 const READ_ONLY = process.env.READ_ONLY === "true";
 const WRITE_FOLDERS = parseWriteFolders(process.env.WRITE_FOLDERS);
+const WEB_HOSTNAME = process.env.WEB_HOSTNAME?.trim().toLowerCase() || undefined;
 
 // Extra instructions appended to the MCP `instructions` string.
 // File wins if both are set (loud warning); missing file is fatal.
@@ -336,6 +338,10 @@ let auth: AuthHandle | null = null;
 
 if (AUTH_TOKEN) {
     serverOptions.authenticate = async (req: import("http").IncomingMessage) => {
+        // The dedicated web UI hostname never serves MCP.
+        if (WEB_HOSTNAME && (req.headers["host"] ?? "").toLowerCase().replace(/:\d+$/, "") === WEB_HOSTNAME) {
+            throw new Response("Not found", { status: 404 });
+        }
         const header = req.headers["authorization"];
         // Accept static Bearer token (for curl, MCP Inspector, custom agents)
         const expected = `Bearer ${AUTH_TOKEN}`;
@@ -381,6 +387,36 @@ if (AUTH_TOKEN) {
 
 const server = new FastMCP(serverOptions);
 
+// --- Web UI (browser view/editor under /web) ---
+// Gated by Cloudflare Access (CF_ACCESS_TEAM_DOMAIN + CF_ACCESS_AUD) when set,
+// otherwise by a password (WEB_PASSWORD or MCP_AUTH_TOKEN). WEB_UI=false turns it off.
+if (process.env.WEB_UI !== "false") {
+    let cfAccessConfig: ReturnType<typeof parseCfAccessConfig> = null;
+    try {
+        cfAccessConfig = parseCfAccessConfig(process.env);
+    } catch (err) {
+        console.error((err as Error).message);
+        process.exit(1);
+    }
+    const webPassword = process.env.WEB_PASSWORD || AUTH_TOKEN;
+    if (cfAccessConfig || webPassword) {
+        mountWebUI(server.getApp(), {
+            vault,
+            searchIndex,
+            vaultName: VAULT_NAME,
+            password: webPassword,
+            cfAccess: cfAccessConfig ? createCfAccessVerifier(cfAccessConfig) : undefined,
+            baseUrl: BASE_URL,
+            webHostname: WEB_HOSTNAME,
+            readOnly: READ_ONLY,
+            writeFolders: WRITE_FOLDERS,
+            syncBeforeSearch: COUCHDB_URL ? syncBeforeSearch : undefined,
+        });
+    } else {
+        console.log("Web UI disabled: set CF_ACCESS_TEAM_DOMAIN + CF_ACCESS_AUD, or MCP_AUTH_TOKEN/WEB_PASSWORD (WEB_UI=false silences this).");
+    }
+}
+
 if (AUTH_TOKEN) {
     const tokenPath = join(dataDir, "auth-tokens.json");
     auth = mountPasswordAuth(server.getApp(), BASE_URL, AUTH_TOKEN, tokenPath);
@@ -389,25 +425,6 @@ if (AUTH_TOKEN) {
 
 // --- Tools ---
 registerTools(server, vault, searchIndex, VAULT_NAME, READ_ONLY, WRITE_FOLDERS, COUCHDB_URL ? syncBeforeSearch : undefined);
-
-// --- Web UI (browser view/editor under /web) ---
-// Needs a password to gate it; WEB_UI=false turns it off.
-if (process.env.WEB_UI !== "false") {
-    if (AUTH_TOKEN) {
-        mountWebUI(server.getApp(), {
-            vault,
-            searchIndex,
-            vaultName: VAULT_NAME,
-            password: process.env.WEB_PASSWORD || AUTH_TOKEN,
-            baseUrl: BASE_URL,
-            readOnly: READ_ONLY,
-            writeFolders: WRITE_FOLDERS,
-            syncBeforeSearch: COUCHDB_URL ? syncBeforeSearch : undefined,
-        });
-    } else {
-        console.log("Web UI disabled: set MCP_AUTH_TOKEN (or WEB_UI=false to silence this).");
-    }
-}
 
 // --- Graceful shutdown ---
 async function shutdown() {

@@ -28,7 +28,9 @@ Both modes expose the same MCP tools over HTTP, so any MCP-compatible agent can 
 
 When `MCP_AUTH_TOKEN` is set, the server also serves a browser view of the vault at `BASE_URL/web/`: a folder tree, recent notes, tag list, filename and full-text search, and rendered notes with wikilinks, backlinks, callouts, highlights and properties. Notes can be created, edited (Ctrl/Cmd+S saves), renamed and deleted, and task checkboxes toggle in place. Writes go through the same backend as the MCP tools, so they sync to every device via LiveSync, and `READ_ONLY` / `WRITE_FOLDERS` apply. A save is refused with a conflict prompt if the note changed elsewhere since it was opened.
 
-Sign in with `MCP_AUTH_TOKEN` (or `WEB_PASSWORD` if set). The session is an HttpOnly, SameSite=Strict cookie valid for `WEB_SESSION_DAYS` (default 30); changing the password signs every browser out. Set `WEB_UI=false` to turn the UI off. Attachments (images, PDFs) are not shown, since the server only handles markdown notes.
+**Cloudflare Access (recommended when exposed through a Cloudflare tunnel):** put an Access application in front of the UI's hostname and set `CF_ACCESS_TEAM_DOMAIN` (e.g. `myteam.cloudflareaccess.com`) and `CF_ACCESS_AUD` (the application's AUD tag). The server then verifies the Access JWT on every request (signature, audience, issuer, expiry) and the password login is off. `CF_ACCESS_EMAILS` optionally restricts it further to a comma-separated list of emails. Set `WEB_HOSTNAME` to serve the UI on its own hostname: there `/` redirects to `/web/` and the MCP and OAuth endpoints are not served.
+
+**Password:** without Cloudflare Access, sign in with `MCP_AUTH_TOKEN` (or `WEB_PASSWORD` if set). The session is an HttpOnly, SameSite=Strict cookie valid for `WEB_SESSION_DAYS` (default 30); changing the password signs every browser out. Set `WEB_UI=false` to turn the UI off. Attachments (images, PDFs) are not shown, since the server only handles markdown notes.
 
 ---
 
