@@ -25,6 +25,7 @@
     },
     "files": [
         "dist/",
+        "web/",
         "README.md",
         "LICENSE"
     ],
@@ -39,8 +40,10 @@
     },
     "dependencies": {
         "diff-match-patch": "^1.0.5",
+        "dompurify": "^3.5.1",
         "fastmcp": "^3.34.0",
         "fflate": "^0.8.2",
+        "marked": "^18.4.0",
         "minimatch": "^10",
         "octagonal-wheels": "^0.1.54",
         "pouchdb-adapter-http": "^9.0.0",

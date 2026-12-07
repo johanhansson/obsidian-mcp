@@ -1,0 +1,10 @@
+{
+  "name": "Obsidian Web",
+  "short_name": "Obsidian",
+  "start_url": "/web/",
+  "scope": "/web/",
+  "display": "standalone",
+  "background_color": "#1e1e2e",
+  "theme_color": "#1e1e2e",
+  "icons": [{ "src": "/web/assets/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

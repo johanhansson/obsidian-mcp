@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1e1e2e">
+<title>Obsidian</title>
+<link rel="icon" href="/web/assets/icon.svg">
+<link rel="manifest" href="/web/assets/manifest.webmanifest">
+<link rel="stylesheet" href="/web/assets/style.css">
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <div class="side-head">
+      <span id="vault-name" class="vault-name">Valv</span>
+      <button id="btn-new" class="icon-btn" title="Ny anteckning (Alt+N)" aria-label="Ny anteckning">＋</button>
+      <button id="btn-close-side" class="icon-btn mobile-only" aria-label="Stäng meny">✕</button>
+    </div>
+    <div class="search-box">
+      <input id="search" type="search" placeholder="Sök… (Enter för fulltext, #tagg)" autocomplete="off" spellcheck="false">
+    </div>
+    <div id="search-results" class="hidden"></div>
+    <nav id="tree-wrap">
+      <details id="recent-wrap" open>
+        <summary>Senast ändrade</summary>
+        <ul id="recent" class="note-list"></ul>
+      </details>
+      <details id="files-wrap" open>
+        <summary>Filer <span id="note-count" class="muted"></span></summary>
+        <div id="tree"></div>
+      </details>
+      <details id="tags-wrap">
+        <summary>Taggar</summary>
+        <div id="tags" class="tag-cloud"></div>
+      </details>
+    </nav>
+    <form class="side-foot" method="post" action="/web/logout">
+      <span id="index-state" class="muted"></span>
+      <button type="submit" class="link-btn">Logga ut</button>
+    </form>
+  </aside>
+  <div id="scrim" class="hidden"></div>
+  <main id="main">
+    <header id="toolbar">
+      <button id="btn-menu" class="icon-btn mobile-only" aria-label="Meny">☰</button>
+      <div id="crumbs" class="crumbs"></div>
+      <div class="toolbar-actions">
+        <span id="save-state" class="muted"></span>
+        <button id="btn-edit" class="btn hidden" title="Redigera (E / Ctrl+E)">Redigera</button>
+        <button id="btn-save" class="btn primary hidden" title="Spara (Ctrl+S)">Spara</button>
+        <button id="btn-cancel" class="btn hidden" title="Avbryt (Esc)">Avbryt</button>
+        <div class="menu-wrap">
+          <button id="btn-more" class="icon-btn hidden" aria-label="Fler val">⋯</button>
+          <div id="more-menu" class="menu hidden">
+            <button data-act="rename">Byt namn / flytta</button>
+            <a id="deep-link" href="#">Öppna i Obsidian</a>
+            <button data-act="copy">Kopiera markdown</button>
+            <button data-act="delete" class="danger">Radera</button>
+          </div>
+        </div>
+      </div>
+    </header>
+    <section id="content">
+      <div id="welcome" class="welcome">
+        <h1>Välkommen</h1>
+        <p>Välj en anteckning i listan, sök, eller skapa en ny.</p>
+        <p class="muted">Kortkommandon: <kbd>/</kbd> sök · <kbd>E</kbd> redigera · <kbd>Ctrl</kbd>+<kbd>S</kbd> spara · <kbd>Alt</kbd>+<kbd>N</kbd> ny</p>
+      </div>
+      <article id="view" class="markdown hidden"></article>
+      <div id="editor-wrap" class="hidden">
+        <textarea id="editor" spellcheck="true" autocapitalize="sentences"></textarea>
+      </div>
+      <section id="backlinks" class="backlinks hidden"></section>
+    </section>
+  </main>
+</div>
+<div id="toast" class="toast hidden"></div>
+<script src="/web/assets/marked.js"></script>
+<script src="/web/assets/purify.js"></script>
+<script src="/web/assets/app.js"></script>
+</body>
+</html>

@@ -30,6 +30,8 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 
 COPY --from=builder /app/dist ./dist
+# Browser UI assets (served at /web, read at runtime relative to dist/).
+COPY web/ web/
 
 # Run as the unprivileged `node` user (uid 1000) from the base image.
 # /data is created here so a new named volume mounted at DATA_DIR=/data

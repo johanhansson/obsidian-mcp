@@ -24,6 +24,14 @@ Both modes expose the same MCP tools over HTTP, so any MCP-compatible agent can 
 
 ---
 
+## Web UI
+
+When `MCP_AUTH_TOKEN` is set, the server also serves a browser view of the vault at `BASE_URL/web/`: a folder tree, recent notes, tag list, filename and full-text search, and rendered notes with wikilinks, backlinks, callouts, highlights and properties. Notes can be created, edited (Ctrl/Cmd+S saves), renamed and deleted, and task checkboxes toggle in place. Writes go through the same backend as the MCP tools, so they sync to every device via LiveSync, and `READ_ONLY` / `WRITE_FOLDERS` apply. A save is refused with a conflict prompt if the note changed elsewhere since it was opened.
+
+Sign in with `MCP_AUTH_TOKEN` (or `WEB_PASSWORD` if set). The session is an HttpOnly, SameSite=Strict cookie valid for `WEB_SESSION_DAYS` (default 30); changing the password signs every browser out. Set `WEB_UI=false` to turn the UI off. Attachments (images, PDFs) are not shown, since the server only handles markdown notes.
+
+---
+
 ## Choose your setup
 
 | Need it always available? | Have LiveSync? | Go to |

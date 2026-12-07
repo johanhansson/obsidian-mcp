@@ -12,6 +12,7 @@ import { readOnlyVault } from "./vault-readonly.js";
 import { registerTools } from "./tools.js";
 import { parseWriteFolders } from "./write-scope.js";
 import { redactCredentials, describeError, describeLogMessage } from "./redact.js";
+import { mountWebUI } from "./web.js";
 
 // Suppress livesync-commonlib logs that expose vault file paths in production.
 // Set LOG_LEVEL=debug to see all library logs during development.
@@ -388,6 +389,25 @@ if (AUTH_TOKEN) {
 
 // --- Tools ---
 registerTools(server, vault, searchIndex, VAULT_NAME, READ_ONLY, WRITE_FOLDERS, COUCHDB_URL ? syncBeforeSearch : undefined);
+
+// --- Web UI (browser view/editor under /web) ---
+// Needs a password to gate it; WEB_UI=false turns it off.
+if (process.env.WEB_UI !== "false") {
+    if (AUTH_TOKEN) {
+        mountWebUI(server.getApp(), {
+            vault,
+            searchIndex,
+            vaultName: VAULT_NAME,
+            password: process.env.WEB_PASSWORD || AUTH_TOKEN,
+            baseUrl: BASE_URL,
+            readOnly: READ_ONLY,
+            writeFolders: WRITE_FOLDERS,
+            syncBeforeSearch: COUCHDB_URL ? syncBeforeSearch : undefined,
+        });
+    } else {
+        console.log("Web UI disabled: set MCP_AUTH_TOKEN (or WEB_UI=false to silence this).");
+    }
+}
 
 // --- Graceful shutdown ---
 async function shutdown() {
